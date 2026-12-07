@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "description": "Gilded Rose kata in TypeScript",
   "scripts": {
-    "precompile": "rimraf app/**/*.js test/**/*.js",
-    "compile": "tsc",
-    "pretest": "rimraf app/**/*.js test/**/*.js",
+    "precompile": "rimraf app/*.js app/*.js.map app/domain/*.js app/domain/*.js.map test/*.js test/*.js.map test/jest/*.js test/jest/*.js.map test/mocha/*.js test/mocha/*.js.map test/vitest/*.js test/vitest/*.js.map",
+    "compile": "tsc --noEmit",
+    "pretest": "rimraf app/*.js app/*.js.map app/domain/*.js app/domain/*.js.map test/*.js test/*.js.map test/jest/*.js test/jest/*.js.map test/mocha/*.js test/mocha/*.js.map test/vitest/*.js test/vitest/*.js.map",
     "test:jest": "jest",
     "test:jest:watch": "jest --watchAll",
     "test:mocha": "nyc mocha",
