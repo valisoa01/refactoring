@@ -42,7 +42,8 @@ Juste une précision, un produit ne peut jamais voir sa qualité augmenter au-de
 
 ---
 
-# Architecture et choix de refactoring
+ # Refactoring PHP : architecture et principes
+ 
 
 ## Objectif
 
@@ -52,41 +53,52 @@ Le code initial concentrait toutes les règles métier dans `updateQuality()` av
 
 L'architecture repose sur deux zones :
 
-1. **Cœur métier pur** : un état immutable `ItemState` et des fonctions qui reçoivent cet état et retournent un nouvel état. Aucune entrée n'est modifiée.
-2. **Adaptateur de bordure** : `GildedRose.updateQuality()` convertit les `Item` legacy en `ItemState`, appelle le calcul pur, puis réécrit `sellIn` et `quality` sur l'`Item` d'origine. C'est le seul endroit où une mutation existe.
+1. **Cœur métier pur** : un état immutable `ItemState` et des classes `ItemUpdater` qui reçoivent cet état et retournent un nouvel état. Aucune entrée n'est modifiée.
+2. **Adaptateur de bordure** : `GildedRose::updateQuality()` convertit les `Item` legacy en `ItemState`, appelle le calcul pur via un résolveur de stratégies, puis réécrit `sellIn` et `quality` sur l'`Item` d'origine. C'est le seul endroit où une mutation existe.
 
 Cette séparation permet de tester les règles sans effet de bord, tout en conservant le comportement attendu par le golden master et les tests d'approbation.
 
-## Structure TypeScript
+## Structure PHP
 
 ```text
-TypeScript/app/
-├── gilded-rose.ts              # Item inchangé + GildedRose (adaptateur)
-└── domain/
-    ├── item-state.ts           # État immutable (name, sellIn, quality)
-    ├── quality.ts              # Bornage 0..50 et helpers +/- qualité
-    ├── item-category.ts        # Noms constants + catégorisation
-    └── item-updaters.ts        # Une fonction pure par catégorie + stratégies
-```
+php/src/
+├── GildedRose.php                  # Adaptateur/orchestrateur
+├── Item.php                        # Classe legacy inchangée
+└── Domain/
+    ├── ItemState.php               # État immutable (name, sellIn, quality)
+    ├── Quality.php                 # Bornage 0..50 et helpers +/- qualité
+    ├── ItemCategory.php            # Noms constants + catégorisation
+    ├── ItemUpdater.php             # Interface des stratégies de mise à jour
+    ├── ItemUpdaterResolver.php     # Nom d'article -> stratégie
+    └── Updater/
+        ├── NormalItemUpdater.php
+        ├── AgedBrieUpdater.php
+        ├── BackstagePassUpdater.php
+        ├── SulfurasUpdater.php
+        └── ConjuredItemUpdater.php
+ 
 
 ### Rôle des fichiers
 
-- `item-state.ts` : définit `ItemState` en lecture seule.
-- `quality.ts` : centralise `MIN_QUALITY`, `MAX_QUALITY`, le bornage et les variations de qualité.
-- `item-category.ts` : centralise les noms (`ITEM_NAMES`) et associe un nom à une catégorie. Un nom inconnu retourne `normal`.
-- `item-updaters.ts` : contient `updateNormalItem`, `updateAgedBrie`, `updateBackstagePass`, `updateSulfuras`, `updateConjuredItem`, puis une table de stratégies et `updateItem`.
-- `gilded-rose.ts` : conserve la classe `Item` intacte et ne contient plus de règle métier.
+- `ItemState` : objet immutable avec getters et méthodes `withSellIn()` / `withQuality()` qui retournent de nouvelles instances.
+- `Quality` : centralise `MIN_QUALITY`, `MAX_QUALITY`, le bornage et les variations de qualité.
+- `ItemCategory` : centralise les noms d'articles et associe un nom à une catégorie. Un nom inconnu retourne `normal`.
+- `ItemUpdaterResolver` : sélectionne l'updater adapté au nom de l'article, avec fallback article normal.
+- Les classes `Updater` : une stratégie par catégorie, sans condition sur le nom de l'article.
+- `GildedRose` : conserve la classe `Item` intacte et ne contient plus de règle métier.
+
+Le code reste compatible **PHP 8.0** : pas d'`enum` ni de propriétés `readonly` (introduits en PHP 8.1), mais des classes `final`, des constantes et des objets immuables par conception.
 
 ## Les 6 principes appliqués
 
 | Principe | Application concrète |
 |---|---|
-| **Nommer** | Constantes `ITEM_NAMES`, `MIN_QUALITY`, `MAX_QUALITY`, fonctions explicites `updateBackstagePass`, `decreaseQuality`, `hasExpired`. |
-| **Découper en fonction** | Une fonction pure par catégorie d'article, des helpers dédiés à la qualité et un orchestrateur court. |
-| **Maîtriser les effets de bord** | Aucune mutation dans le domaine ; `applyItemState` est le seul point d'écriture sur `Item`. |
-| **Préférer l'immuable** | `ItemState` est `readonly` ; chaque updater retourne un nouvel objet via les helpers `withSellIn` / `withQuality`. |
-| **Traiter les erreurs** | Fallback article normal pour un nom inconnu, normalisation des nombres non finis, qualité bornée entre 0 et 50, Sulfuras explicitement exempté. |
-| **Éviter la duplication** | Helpers de qualité partagés, seuils Backstage regroupés, table de stratégies à la place de conditions répétées. |
+| **Nommer** | Constantes `ItemCategory::AGED_BRIE_NAME`, `Quality::MAX_QUALITY`, classes `NormalItemUpdater`, `BackstagePassUpdater`, méthodes `hasExpired`, `withQuality`. |
+| **Découper en fonction** | Une classe de stratégie par catégorie d'article, des helpers dédiés à la qualité et un orchestrateur court. |
+| **Maîtriser les effets de bord** | Aucune mutation dans le domaine ; `GildedRose::applyUpdatedState()` est le seul point d'écriture sur `Item`. |
+| **Préférer l'immuable** | `ItemState` n'expose aucun setter ; chaque mise à jour retourne un nouvel objet via `withSellIn()` / `withQuality()`. |
+| **Traiter les erreurs** | Fallback article normal pour un nom inconnu, qualité bornée entre 0 et 50, Sulfuras explicitement exempté. |
+| **Éviter la duplication** | Helpers de qualité partagés, seuils Backstage regroupés, stratégies à la place de conditions répétées. |
 
 ## Règles métier
 
@@ -113,27 +125,18 @@ La classe `Item` et ses propriétés n'ont pas été modifiées. La mutation de 
 
 ## Tests et vérification
 
-Le runner principal est Vitest. Les configurations Jest et Mocha restent fonctionnelles.
+Installation et exécution :
 
 ```sh
-cd TypeScript
-npm install
-npm run test:vitest
-npm run compile
-npx ts-node test/golden-master-text-test.ts 30
+cd php
+composer install
+composer tests
+composer phpstan
+composer check-cs
+php fixtures/texttest_fixture.php 30
 ```
 
-Autres runners :
-
-```sh
-npm run test:jest
-npm run test:mocha
-```
-
-Le golden master est comparé via un snapshot d'approbation. Après l'ajout de Conjured, le seul écart attendu dans le snapshot concerne les lignes `Conjured Mana Cake` ; toutes les autres lignes restent identiques au comportement d'origine.
-
-## Documentation PHP
-
-La version PHP sera refactorée dans la branche suivante avec la même séparation cœur métier / adaptateur et les mêmes règles. Une section dédiée sera ajoutée à ce README lors de ce travail.
-
+- `GildedRoseTest` couvre les articles normaux, Aged Brie, Sulfuras, Backstage, Conjured, le fallback des noms inconnus et l'immuabilité du domaine.
+- `ApprovalTest` valide le golden master et la liste d'articles via ApprovalTests.
+- Le golden master a été comparé à l'ancien comportement : seules les lignes `Conjured Mana Cake` changent, ce qui correspond à la nouvelle fonctionnalité. Toutes les autres lignes restent identiques.
 

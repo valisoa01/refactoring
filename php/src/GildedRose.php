@@ -4,64 +4,45 @@ declare(strict_types=1);
 
 namespace GildedRose;
 
+use GildedRose\Domain\ItemState;
+use GildedRose\Domain\ItemUpdaterResolver;
+
 final class GildedRose
 {
-    /**
+    private ItemUpdaterResolver $resolver;
+
+    /**import {constants} from "node:fs";
+
+constants MIN_QUALITY = 0, MAX_QUALITY = 50,
+  helpers
+
      * @param Item[] $items
      */
     public function __construct(
-        private array $items
+        private array $items,
+        ?ItemUpdaterResolver $resolver = null
     ) {
+        $this->resolver = $resolver ?? new ItemUpdaterResolver();
     }
 
     public function updateQuality(): void
     {
         foreach ($this->items as $item) {
-            if ($item->name != 'Aged Brie' and $item->name != 'Backstage passes to a TAFKAL80ETC concert') {
-                if ($item->quality > 0) {
-                    if ($item->name != 'Sulfuras, Hand of Ragnaros') {
-                        $item->quality = $item->quality - 1;
-                    }
-                }
-            } else {
-                if ($item->quality < 50) {
-                    $item->quality = $item->quality + 1;
-                    if ($item->name == 'Backstage passes to a TAFKAL80ETC concert') {
-                        if ($item->sellIn < 11) {
-                            if ($item->quality < 50) {
-                                $item->quality = $item->quality + 1;
-                            }
-                        }
-                        if ($item->sellIn < 6) {
-                            if ($item->quality < 50) {
-                                $item->quality = $item->quality + 1;
-                            }
-                        }
-                    }
-                }
-            }
+            $updater = $this->resolver->resolve($item->name);
+            $updatedState = $updater->update($this->toItemState($item));
 
-            if ($item->name != 'Sulfuras, Hand of Ragnaros') {
-                $item->sellIn = $item->sellIn - 1;
-            }
-
-            if ($item->sellIn < 0) {
-                if ($item->name != 'Aged Brie') {
-                    if ($item->name != 'Backstage passes to a TAFKAL80ETC concert') {
-                        if ($item->quality > 0) {
-                            if ($item->name != 'Sulfuras, Hand of Ragnaros') {
-                                $item->quality = $item->quality - 1;
-                            }
-                        }
-                    } else {
-                        $item->quality = $item->quality - $item->quality;
-                    }
-                } else {
-                    if ($item->quality < 50) {
-                        $item->quality = $item->quality + 1;
-                    }
-                }
-            }
+            $this->applyUpdatedState($item, $updatedState);
         }
+    }
+
+    private function toItemState(Item $item): ItemState
+    {
+        return new ItemState($item->name, $item->sellIn, $item->quality);
+    }
+
+    private function applyUpdatedState(Item $item, ItemState $state): void
+    {
+        $item->sellIn = $state->sellIn();
+        $item->quality = $state->quality();
     }
 }
