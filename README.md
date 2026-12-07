@@ -42,7 +42,8 @@ Juste une précision, un produit ne peut jamais voir sa qualité augmenter au-de
 
 ---
 
-# Refactoring PHP : architecture et principes
+ # Refactoring PHP : architecture et principes
+ 
 
 ## Objectif
 
@@ -75,7 +76,7 @@ php/src/
         ├── BackstagePassUpdater.php
         ├── SulfurasUpdater.php
         └── ConjuredItemUpdater.php
-```
+ 
 
 ### Rôle des fichiers
 
@@ -138,3 +139,4 @@ php fixtures/texttest_fixture.php 30
 - `GildedRoseTest` couvre les articles normaux, Aged Brie, Sulfuras, Backstage, Conjured, le fallback des noms inconnus et l'immuabilité du domaine.
 - `ApprovalTest` valide le golden master et la liste d'articles via ApprovalTests.
 - Le golden master a été comparé à l'ancien comportement : seules les lignes `Conjured Mana Cake` changent, ce qui correspond à la nouvelle fonctionnalité. Toutes les autres lignes restent identiques.
+
